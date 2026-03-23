@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Raspberry Academy | Write</title>
+    
+    <!-- Styling and UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- PyScript Core -->
+    <link rel="stylesheet" href="https://pyscript.net/releases/2024.1.1/core.css" />
+    <script type="module" src="https://pyscript.net/releases/2024.1.1/core.js"></script>
+
+    <style>
+        :root { --rb-pink: #e91e63; }
+        .text-raspberry { color: var(--rb-pink); }
+        .bg-raspberry { background-color: var(--rb-pink); }
+        
+        #editor {
+            font-family: 'Fira Code', 'Courier New', monospace;
+            tab-size: 4;
+            resize: none;
+        }
+
+        #console {
+            font-family: 'Fira Code', monospace;
+            background-color: #1a1a1a;
+        }
+
+        /* Toast Notification */
+        #toast {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #333;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 30px;
+            font-size: 12px;
+            display: none;
+            z-index: 1000;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 h-screen flex flex-col overflow-hidden">
+
+    <div id="toast">Code Saved!</div>
+
+    <!-- Navbar -->
+    <nav class="bg-white border-b border-gray-200 px-6 py-3 flex items-center justify-between">
+        <div class="flex items-center gap-6">
+            <div onclick="window.location.href='index.html'" class="flex items-center gap-2 cursor-pointer hover:opacity-80 transition">
+                <span class="text-2xl">🍓</span>
+                <span class="text-xl font-bold text-raspberry">Raspberry</span>
+            </div>
+            <div class="h-6 w-px bg-gray-300"></div>
+            <span class="text-sm font-medium text-gray-500 uppercase tracking-widest">Workspace</span>
+        </div>
+        
+        <div class="flex items-center gap-4">
+            <button id="save-btn" onclick="saveToDB()" class="text-gray-500 hover:text-raspberry px-3 py-2 transition flex items-center gap-2 text-sm font-bold">
+                <i class="fas fa-save"></i> Save
+            </button>
+            <button id="run-btn" class="bg-raspberry text-white px-8 py-2 rounded-lg font-bold shadow-md hover:bg-pink-600 transition flex items-center gap-2">
+                <i class="fas fa-play"></i> Run Code
+            </button>
+        </div>
+    </nav>
+
+    <!-- Workspace Container -->
+    <main class="flex-1 flex flex-col md:flex-row overflow-hidden">
+        <!-- Code Editor -->
+        <div class="flex-1 flex flex-col bg-white border-r border-gray-200">
+            <div class="px-4 py-2 bg-gray-50 border-b border-gray-200 flex justify-between items-center text-[10px] font-bold text-gray-400 uppercase">
+                <span>main.rb</span>
+                <span id="save-status">Draft</span>
+            </div>
+            <textarea id="editor" spellcheck="false" class="flex-1 p-6 text-lg text-gray-800 outline-none leading-relaxed" placeholder="# Write your Raspberry code here..."></textarea>
+        </div>
+
+        <!-- Terminal Output -->
+        <div class="w-full md:w-1/3 flex flex-col" id="console">
+            <div class="px-4 py-2 bg-[#252525] border-b border-[#333] text-[10px] font-bold text-gray-500 uppercase">
+                Terminal Output
+            </div>
+            <div id="output-terminal" class="flex-1 p-6 text-green-400 overflow-y-auto text-sm leading-6">
+                <div class="text-gray-500 italic text-center mt-10">Initializing Engine...</div>
+            </div>
+        </div>
+    </main>
+
+    <!-- IndexedDB Logic -->
+    <script>
+        let db;
+        const request = indexedDB.open("RaspberryDB", 1);
+
+        request.onupgradeneeded = (e) => {
+            db = e.target.result;
+            if (!db.objectStoreNames.contains("codeStore")) {
+                db.createObjectStore("codeStore");
+            }
+        };
+
+        request.onsuccess = (e) => {
+            db = e.target.result;
+            loadFromDB();
+        };
+
+        function saveToDB() {
+            const code = document.getElementById('editor').value;
+            const tx = db.transaction("codeStore", "readwrite");
+            const store = tx.objectStore("codeStore");
+            store.put(code, "lastDraft");
+            
+            showToast("Progress Saved to Local Database");
+            document.getElementById('save-status').innerText = "Saved";
+        }
+
+        function loadFromDB() {
+            const tx = db.transaction("codeStore", "readonly");
+            const store = tx.objectStore("codeStore");
+            const request = store.get("lastDraft");
+            request.onsuccess = () => {
+                if (request.result) {
+                    document.getElementById('editor').value = request.result;
+                    document.getElementById('save-status').innerText = "Recovered";
+                } else {
+                    // Default code if none found
+                    document.getElementById('editor').value = "text('Hello Raspberry!')\n\nscore = add(5, 10)\ntext('Score: ' + numtostring(score))";
+                }
+            };
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            t.style.display = 'block';
+            setTimeout(() => t.style.display = 'none', 2000);
+        }
+
+        // Listen for changes to mark as draft
+        document.getElementById('editor').addEventListener('input', () => {
+            document.getElementById('save-status').innerText = "Draft*";
+        });
+    </script>
+
+    <!-- Raspberry Logic (PyScript) -->
+    <script type="py" terminal>
+import sys
+from pyscript import display, document
+from pyodide.ffi import create_proxy
+
+# --- RASPBERRY CORE FUNCTIONS ---
+Yes = True
+No = False
+
+def text(textToPrint):
+    display(str(textToPrint), target="output-terminal", append=True)
+    return textToPrint
+
+def numerize(string):
+    try: return float(string)
+    except: return 0.0
+
+def numtostring(num):
+    return str(num)
+
+def add(add1, add2):
+    try: return add1 + add2
+    except:
+        text("Raspberry Error: Cannot add those items.")
+        return None
+
+# --- ENGINE CONTROLLER ---
+def run_code(event):
+    terminal = document.getElementById("output-terminal")
+    terminal.innerHTML = ""
+    user_code = document.getElementById("editor").value
+    
+    # Auto-save when running
+    from js import saveToDB
+    saveToDB()
+    
+    try:
+        exec(user_code)
+    except Exception as e:
+        text(f"System Error: {str(e)}")
+
+run_button = document.getElementById("run-btn")
+run_button.addEventListener("click", create_proxy(run_code))
+
+document.getElementById("output-terminal").innerHTML = "Raspberry Engine Ready.<br>---"
+    </script>
+
+</body>
+</html>
